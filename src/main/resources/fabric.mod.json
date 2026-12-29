@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "livelogic",
+  "version": "1.0.0",
+  "name": "LiveLogic Engine",
+  "description": "Hot-reload logic engine & in-game Mod Manager",
+  "environment": "*",
+  "languageAdapters": { "livelogic_guard": "com.polo4ka.livelogic.LiveLogicEarlyGuard" }, "entrypoints": {
+    "main": [ "com.polo4ka.livelogic.LiveLogicMod" ],
+    "client": [ "com.polo4ka.livelogic.client.LiveLogicClient" ],
+    "modmenu": [ "com.polo4ka.livelogic.client.ModMenuIntegration" ]
+  },
+  "mixins": [ "livelogic.mixins.json" ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=1.21.1 <=26.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
