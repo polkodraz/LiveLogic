@@ -1,0 +1,1 @@
+package com.polo4ka.livelogic; import net.minecraftforge.fml.common.Mod; @Mod("livelogic") public class ForgeEntry { public ForgeEntry() { UniversalCore.init(); UniversalCore.hookEventBus("net.minecraftforge.common.MinecraftForge", "net.minecraftforge.client.event.ScreenEvent$Init$Post", "net.minecraftforge.event.RegisterCommandsEvent"); } }

@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[54,)"
+license="MIT"
+
+[[mods]]
+modId="livelogic"
+version="1.0.0"
+displayName="LiveLogic Engine"
+logoFile="assets/livelogic/icon.png"
+authors="polo4ka"
+description='''Hot-reload logic engine, Pre-Launch Crash Guard & in-game Mod Manager.'''
+
+[[dependencies.livelogic]]
+modId="forge"
+mandatory=true
+versionRange="[54.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.livelogic]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.21.11,26.5)"
+ordering="NONE"
+side="BOTH"

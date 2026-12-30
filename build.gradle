@@ -14,3 +14,5 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 jar { exclude 'com/terraformersmc/**' }
 
 remapJar { manifest { attributes('Premain-Class': 'com.polo4ka.livelogic.LiveLogicEarlyGuard', 'Agent-Class': 'com.polo4ka.livelogic.LiveLogicEarlyGuard', 'Can-Redefine-Classes': 'true', 'Can-Retransform-Classes': 'true') } }
+
+tasks.register('compilePortJava', JavaCompile) { source = fileTree('port_neoforge_forge/src') + fileTree('port_neoforge_forge/stubs'); classpath = configurations.compileClasspath; destinationDirectory = file('port_neoforge_forge/out'); options.encoding = 'UTF-8'; options.release = 21 }

@@ -142,7 +142,7 @@ public class LiveLogicMod implements ModInitializer {
                 Object inst = entry.getValue();
                 try {
                     Method m = inst.getClass().getMethod("onServerTick", MinecraftServer.class);
-                    m.invoke(inst, server);
+m.invoke(inst, server);
                     hotErrorCounts.put(modFile, 0);
                 } catch (NoSuchMethodException ignored) {
                 } catch (Throwable t) {
@@ -314,7 +314,7 @@ public class LiveLogicMod implements ModInitializer {
             broadcast(server, "\u00a7e[LL] \u041d\u0430\u0439\u0434\u0435\u043d\u043e \u043f\u0440\u043e\u0431\u043b\u0435\u043c: \u00a7c" + badCount);
         }
     }
-    private static List analyzeJarProblems(Path jarPath, String currentMc, boolean isHot) {
+        private static List analyzeJarProblems(Path jarPath, String currentMc, boolean isHot) {
         var problems = new ArrayList();
         try (var jar = new JarFile(jarPath.toFile()) ) {
             var fabricEntry = jar.getJarEntry("fabric.mod.json");
@@ -389,7 +389,7 @@ public class LiveLogicMod implements ModInitializer {
                 }
             }
 
-            if (isHot && LiveLogicEarlyGuard.getInst() == null && modJson.has("mixins") && modJson.getAsJsonArray("mixins").size() > 0) {
+                        if (isHot && LiveLogicEarlyGuard.getInst() == null && modJson.has("mixins") && modJson.getAsJsonArray("mixins").size() > 0) {
                 problems.add("\u0418\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442 Mixin (\u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 mods \u0441 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u043e\u043c).");
             }
         } catch (Exception e) {
@@ -464,47 +464,162 @@ public class LiveLogicMod implements ModInitializer {
         }
     }
 
+    private static final Object HOT_LOCK = new Object();
+    private static final Map<String, List<URLClassLoader>> allHotLoaders = new HashMap<>();
+
     private static void runHotJarSafely(MinecraftServer server, Path jarPath, JsonObject modJson, String fileName) {
-        try {
-            unloadHotJar(fileName);
-            Path shadowCopy = shadowDir.resolve(System.currentTimeMillis() + "_" + fileName);
-            Files.copy(jarPath, shadowCopy, StandardCopyOption.REPLACE_EXISTING);
-            LiveLogicEarlyGuard.ensureAgentAttached();
-            boolean hasMain = modJson.has("entrypoints") && modJson.getAsJsonObject("entrypoints").has("main");
-            if (LiveLogicEarlyGuard.getInst() != null && !hasMain) {
-                int red = LiveLogicEarlyGuard.redefineClassesFromJar(jarPath);
-                if (server != null) broadcast(server, red > 0 ? "\u00a7b[LL] [Agent] \u041f\u0430\u0442\u0447 \u043f\u0440\u0438\u043c\u0435\u043d\u0451\u043d (" + red + " \u043a\u043b.): \u00a7f" + fileName : "\u00a7e[LL] [Agent] \u041a\u043b\u0430\u0441\u0441 \u0435\u0449\u0451 \u043d\u0435 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u043b\u0441\u044f");
-                return;
-            }
-            if (!hasMain) return;
-            String entryClass = modJson.getAsJsonObject("entrypoints").getAsJsonArray("main").get(0).getAsString();
-            URL[] urls = new URL[]{ shadowCopy.toUri().toURL() };
-            var loader = new URLClassLoader(urls, LiveLogicMod.class.getClassLoader());
-            Object instance = Class.forName(entryClass, true, loader).getDeclaredConstructor().newInstance();
-            if (instance instanceof ModInitializer init) init.onInitialize();
-            activeHotInstances.put(fileName, instance);
-            hotErrorCounts.put(fileName, 0);
-            int relCount = ((int) hotReloadCounts.getOrDefault(fileName, 0)) + 1;
-            hotReloadCounts.put(fileName, relCount);
-            if (server != null) { try { instance.getClass().getMethod("onLoad", MinecraftServer.class).invoke(instance, server); } catch (Exception ignored) {} }
-            activeLoaders.put(fileName, loader);
-            if (server != null) broadcast(server, "\u00a7d[LL] [HOT] \u00a7a\u0417\u0430\u0433\u0440\u0443\u0436\u0435\u043d: \u00a7f" + fileName);
-        } catch (Throwable t) {
-            Throwable root = t.getCause() != null ? t.getCause() : t;
-            try { Files.move(jarPath, hotTestDir.resolve(fileName + ".crashed"), StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignored) {}
-            if (server != null) {
-                broadcast(server, "\u00a7c[LL] \u0421\u0431\u043e\u0439 \u00a7e" + fileName + "\u00a7c: \u00a7f" + root.getClass().getSimpleName() + " (" + root.getMessage() + ")");
+        synchronized (HOT_LOCK) {
+            if (!Files.exists(jarPath) || !jarPath.toString().endsWith(".jar")) return;
+            try {
+                unloadHotJar(null, fileName);
+                Path shadowCopy = shadowDir.resolve(System.currentTimeMillis() + "_" + fileName);
+                Files.copy(jarPath, shadowCopy, StandardCopyOption.REPLACE_EXISTING);
+                LiveLogicEarlyGuard.ensureAgentAttached();
+                boolean hasMain = modJson.has("entrypoints") && modJson.getAsJsonObject("entrypoints").has("main");
+                if (LiveLogicEarlyGuard.getInst() != null && !hasMain) {
+                    int red = LiveLogicEarlyGuard.redefineClassesFromJar(jarPath);
+                    if (server != null) broadcast(server, red > 0 ? "\u00a7b[LL] [Agent] \u041f\u0430\u0442\u0447 \u043f\u0440\u0438\u043c\u0435\u043d\u0451\u043d (" + red + " \u043a\u043b.): \u00a7f" + fileName : "\u00a7e[LL] [Agent] \u041a\u043b\u0430\u0441\u0441 \u0435\u0449\u0451 \u043d\u0435 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u043b\u0441\u044f");
+                    return;
+                }
+                if (!hasMain) return;
+                var epEl = modJson.getAsJsonObject("entrypoints").getAsJsonArray("main").get(0);
+                String entryClass = epEl.isJsonObject() ? epEl.getAsJsonObject().get("value").getAsString() : epEl.getAsString();
+                URL[] urls = new URL[]{ shadowCopy.toUri().toURL() };
+                var loader = new URLClassLoader(urls, LiveLogicMod.class.getClassLoader());
+                Object instance = Class.forName(entryClass, true, loader).getDeclaredConstructor().newInstance();
+                if (instance instanceof ModInitializer init) init.onInitialize();
+                activeHotInstances.put(fileName, instance);
+                hotErrorCounts.put(fileName, 0);
+                int relCount = ((int) hotReloadCounts.getOrDefault(fileName, 0)) + 1;
+                hotReloadCounts.put(fileName, relCount);
+                if (server != null) { try { instance.getClass().getMethod("onLoad", MinecraftServer.class).invoke(instance, server); } catch (Exception ignored) {} }
+                activeLoaders.put(fileName, loader);
+                allHotLoaders.computeIfAbsent(fileName, k -> new ArrayList<>()).add(loader);
+                if (server != null) broadcast(server, "\u00a7d[LL] [HOT] \u00a7a\u041c\u043e\u0434 \u0432\u043a\u043b\u044e\u0447\u0451\u043d: \u00a7f" + fileName);
+            } catch (Throwable t) {
+                try { Files.move(jarPath, hotTestDir.resolve(fileName + ".crashed"), StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignored) {}
             }
         }
     }
 
-    public static void unloadHotJar(String fileName) {
-        Object oldInst = activeHotInstances.remove(fileName);
-        if (oldInst != null) { try { oldInst.getClass().getMethod("onUnload").invoke(oldInst); } catch (Exception ignored) {} }
-        URLClassLoader oldLoader = (URLClassLoader) activeLoaders.remove(fileName);
-        if (oldLoader != null) { try { oldLoader.close(); } catch (Exception ignored) {} }
+    public static void reloadHotNow(MinecraftServer server, Path jarPath) {
+        synchronized (HOT_LOCK) {
+            if (jarPath == null || !Files.exists(jarPath) || !jarPath.toString().endsWith(".jar")) return;
+            try {
+                knownJars.put(jarPath.toAbsolutePath().toString(), Files.getLastModifiedTime(jarPath).toMillis());
+            } catch (Exception ignored) {}
+            inspectAndGuardJar(server, jarPath, getMcVersion(), true, true, false);
+        }
     }
 
+    public static void unloadHotJar(String fileName) { unloadHotJar(null, fileName); }
+    public static void unloadHotJar(MinecraftServer server, String fileName) {
+        synchronized (HOT_LOCK) {
+            String baseName = fileName.endsWith(".disabled") ? fileName.substring(0, fileName.length() - 9) : fileName;
+            Object oldInst = activeHotInstances.remove(baseName);
+            if (oldInst != null) { try { oldInst.getClass().getMethod("onUnload").invoke(oldInst); } catch (Exception ignored) {} }
+            List<URLClassLoader> list = allHotLoaders.remove(baseName);
+            if (list != null) {
+                for (URLClassLoader cl : list) {
+                    purgeClassLoaderEvents(cl);
+                    try { cl.close(); } catch (Exception ignored) {}
+                }
+            }
+            URLClassLoader single = (URLClassLoader) activeLoaders.remove(baseName);
+            if (single != null) {
+                purgeClassLoaderEvents(single);
+                try { single.close(); } catch (Exception ignored) {}
+            }
+            if (server != null) broadcast(server, "\u00a7d[LL] [HOT] \u00a7c\u041c\u043e\u0434 \u043e\u0442\u043a\u043b\u044e\u0447\u0451\u043d: \u00a7f" + baseName);
+        }
+    }
+    private static boolean belongsToLoader(Object obj, ClassLoader target) {
+        if (obj == null) return false;
+        if (obj.getClass().getClassLoader() == target) return true;
+        Class<?> c = obj.getClass();
+        while (c != null && c != Object.class) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(obj);
+                    if (val != null && val.getClass().getClassLoader() == target) return true;
+                } catch (Throwable ignored) {}
+            }
+            c = c.getSuperclass();
+        }
+        return false;
+    }
+
+    private static void cleanArrayField(Object holder, java.lang.reflect.Field f, ClassLoader targetLoader) {
+        try {
+            f.setAccessible(true);
+            Object arrObj = f.get(holder);
+            if (!(arrObj instanceof Object[] oldArr) || oldArr.length == 0) return;
+            List<Object> kept = new ArrayList<>();
+            boolean changed = false;
+            for (Object h : oldArr) {
+                if (belongsToLoader(h, targetLoader)) changed = true;
+                else kept.add(h);
+            }
+            if (changed) {
+                Object[] newArr = (Object[]) java.lang.reflect.Array.newInstance(oldArr.getClass().getComponentType(), kept.size());
+                for (int i = 0; i < kept.size(); i++) newArr[i] = kept.get(i);
+                f.set(holder, newArr);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void purgeClassLoaderEvents(ClassLoader targetLoader) {
+        if (targetLoader == null) return;
+        String[] eventHolders = {
+            "net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents|END_SERVER_TICK",
+            "net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents|START_SERVER_TICK",
+            "net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents|AFTER",
+            "net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents|BEFORE",
+            "net.fabricmc.fabric.api.event.player.UseItemCallback|EVENT",
+            "net.fabricmc.fabric.api.event.player.UseBlockCallback|EVENT",
+            "net.fabricmc.fabric.api.event.player.AttackBlockCallback|EVENT",
+            "net.fabricmc.fabric.api.event.player.AttackEntityCallback|EVENT",
+            "net.fabricmc.fabric.api.event.player.UseEntityCallback|EVENT",
+            "net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback|EVENT"
+        };
+        for (String spec : eventHolders) {
+            try {
+                String[] parts = spec.split("\\|");
+                Class<?> cls = Class.forName(parts[0]);
+                Object eventObj = cls.getField(parts[1]).get(null);
+                if (eventObj == null) continue;
+                Class<?> c = eventObj.getClass();
+                while (c != null && c != Object.class) {
+                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                        f.setAccessible(true);
+                        if (f.getType().isArray()) {
+                            cleanArrayField(eventObj, f, targetLoader);
+                        } else if (Map.class.isAssignableFrom(f.getType())) {
+                            Object mapObj = f.get(eventObj);
+                            if (mapObj instanceof Map<?, ?> map) {
+                                for (Object phaseData : map.values()) {
+                                    if (phaseData == null) continue;
+                                    for (java.lang.reflect.Field pf : phaseData.getClass().getDeclaredFields()) {
+                                        if (pf.getType().isArray()) {
+                                            cleanArrayField(phaseData, pf, targetLoader);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    c = c.getSuperclass();
+                }
+                for (Method m : eventObj.getClass().getDeclaredMethods()) {
+                    if (m.getParameterCount() == 0 && (m.getName().equals("update") || m.getName().equals("rebuildInvoker"))) {
+                        m.setAccessible(true);
+                        m.invoke(eventObj);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
     private static boolean isMcVersionCompatible(String current, String req) {
         try {
             String clean = req.replace("[", "").replace("]", "");
@@ -524,7 +639,7 @@ public class LiveLogicMod implements ModInitializer {
             Object inst = entry.getValue();
             try {
                 Method m = inst.getClass().getMethod(methodName, paramTypes);
-                m.invoke(inst, args);
+m.invoke(inst, args);
             } catch (NoSuchMethodException ignored) {
             } catch (Throwable t) {
                 Throwable root = t.getCause() != null ? t.getCause() : t;

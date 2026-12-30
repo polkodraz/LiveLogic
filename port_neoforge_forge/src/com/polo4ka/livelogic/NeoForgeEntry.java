@@ -1,0 +1,1 @@
+package com.polo4ka.livelogic; import net.neoforged.fml.common.Mod; @Mod("livelogic") public class NeoForgeEntry { public NeoForgeEntry() { UniversalCore.init(); UniversalCore.hookEventBus("net.neoforged.neoforge.common.NeoForge", "net.neoforged.neoforge.client.event.ScreenEvent$Init$Post", "net.neoforged.neoforge.event.RegisterCommandsEvent"); } }

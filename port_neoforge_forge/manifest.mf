@@ -1,0 +1,5 @@
+Manifest-Version: 1.0
+Premain-Class: com.polo4ka.livelogic.LiveLogicEarlyGuard
+Agent-Class: com.polo4ka.livelogic.LiveLogicEarlyGuard
+Can-Redefine-Classes: true
+Can-Retransform-Classes: true

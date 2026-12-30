@@ -273,10 +273,20 @@ public class ModManagerScreen extends Screen {
         }
     }
 
-    private void toggleOne(ModEntry e) { if (e.isHot) com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(e.name);
+    private void toggleOne(ModEntry e) {
+        var srv = net.minecraft.client.Minecraft.getInstance().getSingleplayerServer();
+        if (e.isHot && e.name.endsWith(".jar")) {
+            if (srv != null) srv.execute(() -> com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(srv, e.name));
+            else { com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(e.name); if (this.minecraft != null && this.minecraft.player != null) this.minecraft.player.displayClientMessage(Lang.lit("\u00a7d[LL] [HOT] \u00a7c\u041c\u043e\u0434 \u043e\u0442\u043a\u043b\u044e\u0447\u0451\u043d: \u00a7f" + e.name), false); }
+        }
         try {
             String nn = e.name.endsWith(".jar") ? e.name + ".disabled" : (e.name.endsWith(".jar.disabled") ? e.name.substring(0, e.name.length() - 9) : e.name.substring(0, e.name.length() - 8));
-            Files.move(e.path, e.path.getParent().resolve(nn), StandardCopyOption.REPLACE_EXISTING);
+            Path targetPath = e.path.getParent().resolve(nn);
+            Files.move(e.path, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            if (e.isHot && nn.endsWith(".jar")) {
+                if (srv != null) srv.execute(() -> com.polo4ka.livelogic.LiveLogicMod.reloadHotNow(srv, targetPath));
+                else { com.polo4ka.livelogic.LiveLogicMod.reloadHotNow(null, targetPath); if (this.minecraft != null && this.minecraft.player != null) this.minecraft.player.displayClientMessage(Lang.lit("\u00a7d[LL] [HOT] \u00a7a\u041c\u043e\u0434 \u0432\u043a\u043b\u044e\u0447\u0451\u043d: \u00a7f" + targetPath.getFileName()), false); }
+            }
             pendingDisable.remove(e.name); savePending(); if (!e.isHot) restartRequired = true; refreshList();
         } catch (Exception ex) {
             if (pendingDisable.contains(e.name)) pendingDisable.remove(e.name); else pendingDisable.add(e.name);
@@ -298,7 +308,7 @@ public class ModManagerScreen extends Screen {
         savePending(); refreshList(); rebuildWidgets();
     }
 
-    private void deleteOne(ModEntry e) { if (e.isHot) com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(e.name);
+    private void deleteOne(ModEntry e) { if (e.isHot) { var srv = net.minecraft.client.Minecraft.getInstance().getSingleplayerServer(); if (srv != null) srv.execute(() -> com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(srv, e.name)); else { com.polo4ka.livelogic.LiveLogicMod.unloadHotJar(e.name); if (this.minecraft != null && this.minecraft.player != null) this.minecraft.player.displayClientMessage(Lang.lit("\u00a7d[LL] [HOT] \u00a7c\u041c\u043e\u0434 \u043e\u0442\u043a\u043b\u044e\u0447\u0451\u043d: \u00a7f" + e.name), false); } }
         if (pendingDelete.contains(e.name)) { pendingDelete.remove(e.name); savePending(); rebuildWidgets(); return; }
         if (!confirmDeleteName.equals(e.name)) { confirmDeleteName = e.name; statusMsg = "\u00a7c\u041d\u0430\u0436\u043c\u0438 '\u0422\u043e\u0447\u043d\u043e?' \u0435\u0449\u0451 \u0440\u0430\u0437!"; rebuildWidgets(); return; }
         try { Files.deleteIfExists(e.path); refreshList(); } catch (Exception ex) { pendingDelete.add(e.name); savePending(); }
